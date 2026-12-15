@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: streamflow-api
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build:shared && npm run build:api
+    startCommand: npm run start -w apps/backend
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URI
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: REDIS_URL
+        sync: false

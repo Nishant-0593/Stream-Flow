@@ -1,0 +1,29 @@
+{
+  "name": "streamvault",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently --names \"API,WORKER,WEB\" --prefix-colors \"cyan,yellow,magenta\" \"npm run dev -w apps/backend\" \"npm run dev -w apps/worker\" \"npm run dev -w apps/web\"",
+    "dev:api": "npm run dev -w apps/backend",
+    "dev:worker": "npm run dev -w apps/worker",
+    "dev:web": "npm run dev -w apps/web",
+    "build:shared": "npm run build -w packages/shared",
+    "build:api": "npm run build -w apps/backend",
+    "build:worker": "npm run build -w apps/worker",
+    "build:web": "npm run build -w apps/web",
+    "build": "npm run build:shared && npm run build:api && npm run build:worker && npm run build:web",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down",
+    "docker:reset": "docker compose down -v && docker compose up -d",
+    "lint": "npm run lint --workspaces --if-present"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

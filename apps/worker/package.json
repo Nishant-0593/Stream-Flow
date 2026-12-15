@@ -1,0 +1,30 @@
+{
+  "name": "@streamvault/worker",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file=.env src/index.ts",
+    "build": "tsc",
+    "start": "node --env-file=.env dist/index.js"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.600.0",
+    "dotenv": "^16.4.0",
+    "@aws-sdk/lib-storage": "^3.600.0",
+    "@streamvault/shared": "*",
+    "bullmq": "^5.8.0",
+    "fluent-ffmpeg": "^2.1.3",
+    "ioredis": "^5.4.0",
+    "mongoose": "^8.4.0",
+    "pino": "^9.2.0",
+    "pino-pretty": "^11.2.0",
+    "zod": "^3.23.0"
+  },
+  "devDependencies": {
+    "@types/fluent-ffmpeg": "^2.1.24",
+    "@types/node": "^20.14.0",
+    "tsx": "^4.15.0",
+    "typescript": "^5.5.0"
+  }
+}
