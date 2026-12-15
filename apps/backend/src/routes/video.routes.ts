@@ -19,7 +19,17 @@ const createVideoSchema = z.object({
       (v) => v.startsWith('/api/uploads/files/') || v.startsWith('http://') || v.startsWith('https://'),
       'Invalid video URL',
     ),
-  thumbnailUrl: z.string().url().optional(),
+  thumbnailUrl: z
+    .string()
+    .trim()
+    .refine(
+      (v) =>
+        v.startsWith('/api/uploads/files/') ||
+        v.startsWith('http://') ||
+        v.startsWith('https://'),
+      'Invalid thumbnail URL',
+    )
+    .optional(),
   durationSec: z.number().nonnegative().optional(),
 });
 

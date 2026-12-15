@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { api } from '../services/api';
 import { useAuthStore } from '../stores/authStore';
@@ -10,20 +10,121 @@ const PRESET_THUMBNAILS = [
   'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=800&auto=format&fit=crop&q=80',
 ];
 
+interface CapturedFrame {
+  blob: Blob;
+  previewUrl: string;
+}
+
+async function captureFramesFromVideo(
+  file: File,
+  count = 3,
+): Promise<{ frames: CapturedFrame[]; durationSec: number }> {
+  const videoUrl = URL.createObjectURL(file);
+  const video = document.createElement('video');
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = 'auto';
+  video.src = videoUrl;
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const timer = window.setTimeout(() => reject(new Error('Metadata timeout')), 8000);
+      video.onloadedmetadata = () => {
+        window.clearTimeout(timer);
+        resolve();
+      };
+      video.onerror = () => {
+        window.clearTimeout(timer);
+        reject(new Error('Video cannot be decoded in browser'));
+      };
+    });
+
+    const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+    const durationSec = Math.round(duration);
+    const width = video.videoWidth || 1280;
+    const height = video.videoHeight || 720;
+    const maxWidth = 1280;
+    const scale = width > maxWidth ? maxWidth / width : 1;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      return { frames: [], durationSec };
+    }
+
+    const timestamps: number[] = [];
+    for (let i = 0; i < count; i++) {
+      if (duration <= 0.5) {
+        timestamps.push(0);
+      } else {
+        const segmentStart = 0.1 + (i / count) * 0.75;
+        const segmentSpan = 0.75 / count;
+        const ratio = segmentStart + Math.random() * segmentSpan;
+        timestamps.push(Math.min(duration - 0.1, Math.max(0.1, duration * ratio)));
+      }
+    }
+
+    const frames: CapturedFrame[] = [];
+    for (const time of timestamps) {
+      await new Promise<void>((resolve) => {
+        const seekTimer = window.setTimeout(() => resolve(), 3000);
+        video.onseeked = () => {
+          window.clearTimeout(seekTimer);
+          resolve();
+        };
+        video.currentTime = time;
+      });
+
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.85),
+      );
+      if (blob) {
+        frames.push({ blob, previewUrl: URL.createObjectURL(blob) });
+      }
+    }
+
+    return { frames, durationSec };
+  } finally {
+    video.removeAttribute('src');
+    video.load();
+    URL.revokeObjectURL(videoUrl);
+  }
+}
+
 export default function UploadPage() {
   const navigate = useNavigate();
   const { user } = useAuthStore();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const thumbInputRef = useRef<HTMLInputElement>(null);
+  const objectUrlsRef = useRef<string[]>([]);
 
   const [mode, setMode] = useState<'file' | 'url'>('file');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [videoDurationSec, setVideoDurationSec] = useState(0);
   const [videoUrl, setVideoUrl] = useState('');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [thumbnailUrl, setThumbnailUrl] = useState(PRESET_THUMBNAILS[0]);
+
+  const [capturedFrames, setCapturedFrames] = useState<CapturedFrame[]>([]);
+  const [capturingFrames, setCapturingFrames] = useState(false);
+  const [customThumb, setCustomThumb] = useState<CapturedFrame | null>(null);
+  const [thumbnailMode, setThumbnailMode] = useState<'video' | 'custom' | 'preset'>('preset');
+  const [selectedFrameIdx, setSelectedFrameIdx] = useState(0);
+  const [presetThumbUrl, setPresetThumbUrl] = useState(PRESET_THUMBNAILS[0]);
+
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    return () => {
+      objectUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+      objectUrlsRef.current = [];
+    };
+  }, []);
 
   if (!user) {
     return (
@@ -39,15 +140,60 @@ export default function UploadPage() {
     );
   }
 
+  function trackObjectUrl(url: string) {
+    objectUrlsRef.current.push(url);
+  }
+
+  async function generateVideoFrames(file: File) {
+    setCapturingFrames(true);
+    try {
+      const { frames, durationSec } = await captureFramesFromVideo(file, 3);
+      setVideoDurationSec(durationSec);
+      if (frames.length > 0) {
+        frames.forEach((f) => trackObjectUrl(f.previewUrl));
+        setCapturedFrames(frames);
+        const randomIndex = Math.floor(Math.random() * frames.length);
+        setSelectedFrameIdx(randomIndex);
+        setThumbnailMode('video');
+      } else {
+        setCapturedFrames([]);
+        setThumbnailMode('preset');
+      }
+    } catch {
+      setCapturedFrames([]);
+      setThumbnailMode('preset');
+    } finally {
+      setCapturingFrames(false);
+    }
+  }
+
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
     setSelectedFile(file);
     setError('');
+    setCustomThumb(null);
     if (!title.trim()) {
       setTitle(file.name.replace(/\.[^/.]+$/, ''));
     }
+    void generateVideoFrames(file);
   }
+
+  function handleCustomThumbChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const previewUrl = URL.createObjectURL(file);
+    trackObjectUrl(previewUrl);
+    setCustomThumb({ blob: file, previewUrl });
+    setThumbnailMode('custom');
+  }
+
+  const activeThumbnailPreview =
+    thumbnailMode === 'custom' && customThumb
+      ? customThumb.previewUrl
+      : thumbnailMode === 'video' && capturedFrames[selectedFrameIdx]
+        ? capturedFrames[selectedFrameIdx].previewUrl
+        : presetThumbUrl;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -68,6 +214,31 @@ export default function UploadPage() {
 
     try {
       let finalVideoUrl = videoUrl.trim();
+      let finalThumbnailUrl = presetThumbUrl;
+
+      const thumbBlobToUpload =
+        thumbnailMode === 'custom' && customThumb
+          ? customThumb.blob
+          : thumbnailMode === 'video' && capturedFrames[selectedFrameIdx]
+            ? capturedFrames[selectedFrameIdx].blob
+            : null;
+
+      if (thumbBlobToUpload) {
+        const thumbName =
+          thumbBlobToUpload instanceof File && thumbBlobToUpload.name
+            ? thumbBlobToUpload.name
+            : 'thumbnail.jpg';
+        const thumbRes = await api.post(
+          `/uploads/local?filename=${encodeURIComponent(thumbName)}`,
+          thumbBlobToUpload,
+          {
+            headers: {
+              'Content-Type': thumbBlobToUpload.type || 'image/jpeg',
+            },
+          },
+        );
+        finalThumbnailUrl = thumbRes.data.videoUrl;
+      }
 
       if (mode === 'file' && selectedFile) {
         const uploadRes = await api.post(
@@ -91,8 +262,8 @@ export default function UploadPage() {
         title: title.trim(),
         description: description.trim(),
         videoUrl: finalVideoUrl,
-        thumbnailUrl,
-        durationSec: 0,
+        thumbnailUrl: finalThumbnailUrl,
+        durationSec: mode === 'file' ? videoDurationSec : 0,
       });
 
       navigate(`/watch/${data.video._id}`);
@@ -130,6 +301,7 @@ export default function UploadPage() {
             type="button"
             onClick={() => {
               setMode('url');
+              if (thumbnailMode === 'video') setThumbnailMode('preset');
               setError('');
             }}
             className={`flex-1 py-2 rounded-lg text-sm font-medium transition-colors ${
@@ -216,23 +388,110 @@ export default function UploadPage() {
             />
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-white/80 mb-1">
-              Thumbnail Presets
-            </label>
-            <div className="flex gap-2">
-              {PRESET_THUMBNAILS.map((thumb, idx) => (
-                <button
-                  type="button"
-                  key={idx}
-                  onClick={() => setThumbnailUrl(thumb)}
-                  className={`w-14 h-10 rounded-lg overflow-hidden border-2 transition-all ${
-                    thumbnailUrl === thumb ? 'border-brand-500 scale-105' : 'border-white/10 opacity-70'
-                  }`}
-                >
-                  <img src={thumb} alt="" className="w-full h-full object-cover" />
-                </button>
-              ))}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <label className="block text-sm font-medium text-white/80">
+                Thumbnail
+              </label>
+              <span className="text-[11px] text-white/50">
+                {thumbnailMode === 'video'
+                  ? 'Auto-picked random frame from video'
+                  : thumbnailMode === 'custom'
+                    ? 'Custom image selected'
+                    : 'Preset thumbnail'}
+              </span>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-4 items-start">
+              <div className="relative aspect-video w-full sm:w-52 rounded-xl overflow-hidden bg-surface-800 border border-white/15 shrink-0">
+                <img
+                  src={activeThumbnailPreview}
+                  alt="Thumbnail preview"
+                  className="w-full h-full object-cover"
+                />
+                {capturingFrames && (
+                  <div className="absolute inset-0 bg-black/70 flex items-center justify-center text-xs text-white/80">
+                    Picking frame...
+                  </div>
+                )}
+              </div>
+
+              <div className="flex-1 space-y-3 w-full">
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    ref={thumbInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleCustomThumbChange}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => thumbInputRef.current?.click()}
+                    className="btn-secondary h-8 px-3 rounded-lg text-xs font-medium"
+                  >
+                    Upload Custom Image
+                  </button>
+                  {mode === 'file' && selectedFile && (
+                    <button
+                      type="button"
+                      disabled={capturingFrames}
+                      onClick={() => void generateVideoFrames(selectedFile)}
+                      className="btn-secondary h-8 px-3 rounded-lg text-xs font-medium"
+                    >
+                      {capturingFrames ? 'Capturing...' : 'Pick Random Frame'}
+                    </button>
+                  )}
+                </div>
+
+                {mode === 'file' && capturedFrames.length > 0 && (
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] text-white/50">Frames from your video:</p>
+                    <div className="flex gap-2 flex-wrap">
+                      {capturedFrames.map((frame, idx) => (
+                        <button
+                          type="button"
+                          key={frame.previewUrl}
+                          onClick={() => {
+                            setSelectedFrameIdx(idx);
+                            setThumbnailMode('video');
+                          }}
+                          className={`w-16 h-10 rounded-lg overflow-hidden border-2 transition-all ${
+                            thumbnailMode === 'video' && selectedFrameIdx === idx
+                              ? 'border-brand-500 scale-105'
+                              : 'border-white/10 opacity-75 hover:opacity-100'
+                          }`}
+                        >
+                          <img src={frame.previewUrl} alt="" className="w-full h-full object-cover" />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <p className="text-[11px] text-white/50">Or choose a preset:</p>
+                  <div className="flex gap-2 flex-wrap">
+                    {PRESET_THUMBNAILS.map((thumb, idx) => (
+                      <button
+                        type="button"
+                        key={idx}
+                        onClick={() => {
+                          setPresetThumbUrl(thumb);
+                          setThumbnailMode('preset');
+                        }}
+                        className={`w-14 h-9 rounded-lg overflow-hidden border-2 transition-all ${
+                          thumbnailMode === 'preset' && presetThumbUrl === thumb
+                            ? 'border-brand-500 scale-105'
+                            : 'border-white/10 opacity-70 hover:opacity-100'
+                        }`}
+                      >
+                        <img src={thumb} alt="" className="w-full h-full object-cover" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 
