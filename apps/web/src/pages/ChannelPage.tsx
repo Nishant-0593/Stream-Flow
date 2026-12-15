@@ -1,4 +1,4 @@
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useState, useEffect, useRef } from 'react';
 import { api, resolveMediaUrl } from '../services/api';
 import { useAuthStore } from '../stores/authStore';
@@ -49,6 +49,7 @@ function timeAgo(dateString: string): string {
 
 export default function ChannelPage() {
   const { username } = useParams<{ username: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
   const decodedName = decodeURIComponent(username || '');
   const navigate = useNavigate();
   const { user: currentUser, setUser } = useAuthStore();
@@ -61,6 +62,13 @@ export default function ChannelPage() {
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [updatingAvatar, setUpdatingAvatar] = useState(false);
+
+  const [editOpen, setEditOpen] = useState(false);
+  const [editDisplayName, setEditDisplayName] = useState('');
+  const [editUsername, setEditUsername] = useState('');
+  const [editDescription, setEditDescription] = useState('');
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileError, setProfileError] = useState('');
 
   useEffect(() => {
     if (!decodedName) return;
@@ -98,6 +106,87 @@ export default function ChannelPage() {
       active = false;
     };
   }, [decodedName]);
+
+  useEffect(() => {
+    if (
+      searchParams.get('edit') === '1' &&
+      channel &&
+      currentUser?._id === channel._id
+    ) {
+      setEditDisplayName(channel.displayName);
+      setEditUsername(channel.username);
+      setEditDescription(channel.channelDescription || '');
+      setProfileError('');
+      setEditOpen(true);
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, channel, currentUser, setSearchParams]);
+
+  function openEditProfile() {
+    if (!channel) return;
+    setEditDisplayName(channel.displayName);
+    setEditUsername(channel.username);
+    setEditDescription(channel.channelDescription || '');
+    setProfileError('');
+    setEditOpen(true);
+  }
+
+  async function handleSaveProfile(e: React.FormEvent) {
+    e.preventDefault();
+    if (!channel) return;
+
+    const cleanName = editDisplayName.trim();
+    const cleanUsername = editUsername.trim();
+    const cleanDesc = editDescription.trim();
+
+    if (!cleanName) {
+      setProfileError('Channel name cannot be empty.');
+      return;
+    }
+    if (!/^[a-zA-Z0-9_]{3,30}$/.test(cleanUsername)) {
+      setProfileError(
+        'Username must be 3–30 characters (letters, numbers, underscores only).',
+      );
+      return;
+    }
+
+    setSavingProfile(true);
+    setProfileError('');
+    try {
+      const { data } = await api.patch('/auth/profile', {
+        displayName: cleanName,
+        username: cleanUsername,
+        channelDescription: cleanDesc,
+      });
+
+      const updatedUser = data.user;
+      setChannel((prev) =>
+        prev
+          ? {
+              ...prev,
+              displayName: updatedUser.displayName,
+              username: updatedUser.username,
+              channelDescription: updatedUser.channelDescription,
+              avatarUrl: updatedUser.avatarUrl,
+            }
+          : prev,
+      );
+      setUser(updatedUser);
+      setEditOpen(false);
+
+      if (updatedUser.username !== decodedName) {
+        navigate(`/channel/${encodeURIComponent(updatedUser.username)}`, {
+          replace: true,
+        });
+      }
+    } catch (err: any) {
+      setProfileError(
+        err?.response?.data?.error?.message || 'Failed to update profile.',
+      );
+    } finally {
+      setSavingProfile(false);
+    }
+  }
 
   async function handleSubscribe() {
     if (!channel) return;
@@ -245,12 +334,29 @@ export default function ChannelPage() {
             </button>
           )}
           {isOwnChannel && (
-            <Link
-              to="/upload"
-              className="btn-primary h-9 px-4 rounded-full text-xs font-medium"
-            >
-              Upload Video
-            </Link>
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={openEditProfile}
+                className="btn-secondary h-9 px-4 rounded-full text-xs font-medium flex items-center gap-1.5"
+              >
+                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
+                  />
+                </svg>
+                Edit Profile
+              </button>
+              <Link
+                to="/upload"
+                className="btn-primary h-9 px-4 rounded-full text-xs font-medium"
+              >
+                Upload Video
+              </Link>
+            </div>
           )}
         </div>
       </div>
@@ -324,6 +430,134 @@ export default function ChannelPage() {
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {editOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+          onClick={() => !savingProfile && setEditOpen(false)}
+        >
+          <div
+            className="card w-full max-w-md p-6 space-y-5 border border-white/15 shadow-2xl animate-fade-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-white">Edit Profile & Channel</h2>
+              <button
+                type="button"
+                disabled={savingProfile}
+                onClick={() => setEditOpen(false)}
+                className="p-1.5 rounded-lg text-white/50 hover:text-white hover:bg-white/10 transition-colors"
+                aria-label="Close"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <div className="flex items-center gap-4">
+              <img
+                src={avatar}
+                alt={channel.displayName}
+                className="w-16 h-16 rounded-full object-cover ring-2 ring-brand-500/40 bg-surface-800 shrink-0"
+              />
+              <div>
+                <button
+                  type="button"
+                  disabled={updatingAvatar || savingProfile}
+                  onClick={() => avatarInputRef.current?.click()}
+                  className="btn-secondary h-8 px-3 rounded-full text-xs font-medium"
+                >
+                  {updatingAvatar ? 'Uploading photo...' : 'Change Profile Photo'}
+                </button>
+                <p className="text-[11px] text-white/45 mt-1">
+                  JPG, PNG or WebP image
+                </p>
+              </div>
+            </div>
+
+            {profileError && (
+              <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-xs">
+                {profileError}
+              </div>
+            )}
+
+            <form onSubmit={handleSaveProfile} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-white/75 mb-1.5">
+                  Channel Name
+                </label>
+                <input
+                  type="text"
+                  value={editDisplayName}
+                  onChange={(e) => setEditDisplayName(e.target.value)}
+                  maxLength={50}
+                  required
+                  placeholder="Your channel name"
+                  className="input w-full text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-white/75 mb-1.5">
+                  Username (@handle)
+                </label>
+                <div className="relative">
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/40 text-sm">
+                    @
+                  </span>
+                  <input
+                    type="text"
+                    value={editUsername}
+                    onChange={(e) => setEditUsername(e.target.value)}
+                    maxLength={30}
+                    required
+                    placeholder="channel_handle"
+                    className="input w-full text-sm pl-8"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-medium text-white/75">
+                    Channel Bio / Description
+                  </label>
+                  <span className="text-[11px] text-white/40">
+                    {editDescription.length}/500
+                  </span>
+                </div>
+                <textarea
+                  value={editDescription}
+                  onChange={(e) => setEditDescription(e.target.value)}
+                  maxLength={500}
+                  rows={3}
+                  placeholder="Tell viewers about your channel..."
+                  className="input w-full text-sm resize-none"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  disabled={savingProfile}
+                  onClick={() => setEditOpen(false)}
+                  className="btn-secondary h-9 px-4 rounded-full text-xs font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingProfile}
+                  className="btn-primary h-9 px-5 rounded-full text-xs font-semibold"
+                >
+                  {savingProfile ? 'Saving...' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>

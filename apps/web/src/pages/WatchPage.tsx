@@ -103,7 +103,15 @@ export default function WatchPage() {
         setDislikeCount(likeRes.data.dislikeCount ?? 0);
         setComments(commentRes.data.comments || []);
 
-        api.post(`/videos/${id}/view`).catch(() => {});
+        api
+          .post(`/videos/${id}/view`)
+          .then((res) => {
+            if (!active || !res.data?.counted) return;
+            setVideo((prev) =>
+              prev ? { ...prev, viewCount: (prev.viewCount || 0) + 1 } : prev,
+            );
+          })
+          .catch(() => {});
 
         try {
           const subRes = await api.get(`/subscriptions/${v.channelId}`);

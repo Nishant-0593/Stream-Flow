@@ -31,6 +31,7 @@ async function enrichVideosWithUserData(videos: any[]) {
   return videos.map((v: any) => {
     const user = userMap.get(v.channelId || v.userId);
     if (user) {
+      v.channelName = user.displayName || v.channelName;
       v.channelAvatarUrl = user.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user.username || 'user'}`;
       v.channelUsername = user.username;
     }

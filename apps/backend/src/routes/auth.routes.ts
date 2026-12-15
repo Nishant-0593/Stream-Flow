@@ -5,7 +5,7 @@ import { validate } from '../middleware/validate.js';
 import { requireAuth } from '../middleware/auth.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import * as authController from '../controllers/auth.controller.js';
-import { registerSchema, loginSchema } from '@streamvault/shared';
+import { registerSchema, loginSchema, updateProfileSchema } from '@streamvault/shared';
 
 const updateAvatarSchema = z.object({
   avatarUrl: z
@@ -32,3 +32,4 @@ authRouter.post('/refresh', asyncHandler(authController.refresh));
 authRouter.post('/logout', asyncHandler(authController.logout));
 authRouter.get('/me', requireAuth, asyncHandler(authController.me));
 authRouter.patch('/avatar', requireAuth, validate(updateAvatarSchema), asyncHandler(authController.updateAvatar));
+authRouter.patch('/profile', requireAuth, validate(updateProfileSchema), asyncHandler(authController.updateProfile));

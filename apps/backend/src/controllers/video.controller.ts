@@ -77,7 +77,18 @@ export async function listMyVideos(req: Request, res: Response) {
 
 
 export async function recordView(req: Request, res: Response) {
-  const viewerId = req.userId || req.ip || 'unknown';
-  const counted = await viewService.recordView(req.params.id, viewerId);
+  const rawViewerHeader = req.headers['x-viewer-id'];
+  const visitorId =
+    typeof rawViewerHeader === 'string'
+      ? rawViewerHeader.trim().slice(0, 128)
+      : '';
+
+  const viewerKey = req.userId
+    ? `user:${req.userId}`
+    : visitorId
+      ? `visitor:${visitorId}`
+      : `ip:${req.ip || 'unknown'}`;
+
+  const counted = await viewService.recordView(req.params.id, viewerKey);
   res.json({ counted });
 }

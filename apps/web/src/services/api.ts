@@ -19,10 +19,26 @@ export const api = axios.create({
 });
 
 
+function getOrCreateViewerId(): string {
+  const key = 'streamflow_viewer_id';
+  let viewerId = localStorage.getItem(key);
+  if (!viewerId) {
+    viewerId =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    localStorage.setItem(key, viewerId);
+  }
+  return viewerId;
+}
+
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('streamflow_access_token');
-  if (token && config.headers) {
-    config.headers.Authorization = `Bearer ${token}`;
+  if (config.headers) {
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+    config.headers['x-viewer-id'] = getOrCreateViewerId();
   }
   return config;
 });

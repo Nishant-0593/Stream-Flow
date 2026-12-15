@@ -2,7 +2,7 @@
 
 import type { Request, Response } from 'express';
 import * as authService from '../services/auth.service.js';
-import type { RegisterInput, LoginInput } from '@streamvault/shared';
+import type { RegisterInput, LoginInput, UpdateProfileInput } from '@streamvault/shared';
 
 
 const isProd = process.env.NODE_ENV === 'production';
@@ -64,5 +64,11 @@ export async function me(req: Request, res: Response) {
 
 export async function updateAvatar(req: Request, res: Response) {
   const user = await authService.updateAvatar(req.userId!, req.body.avatarUrl);
+  res.json({ user });
+}
+
+export async function updateProfile(req: Request, res: Response) {
+  const input = req.body as UpdateProfileInput;
+  const user = await authService.updateProfile(req.userId!, input);
   res.json({ user });
 }

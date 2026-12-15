@@ -31,6 +31,42 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'Password is required'),
 });
 
+export const updateProfileSchema = z.object({
+  displayName: z
+    .string()
+    .trim()
+    .min(1, 'Channel name is required')
+    .max(50, 'Channel name must be at most 50 characters')
+    .optional(),
+  username: z
+    .string()
+    .trim()
+    .min(3, 'Username must be at least 3 characters')
+    .max(30, 'Username must be at most 30 characters')
+    .regex(
+      /^[a-zA-Z0-9_]+$/,
+      'Username can only contain letters, numbers, and underscores',
+    )
+    .optional(),
+  channelDescription: z
+    .string()
+    .trim()
+    .max(500, 'Description must be at most 500 characters')
+    .optional(),
+  avatarUrl: z
+    .string()
+    .trim()
+    .refine(
+      (v) =>
+        v === '' ||
+        v.startsWith('/api/uploads/files/') ||
+        v.startsWith('http://') ||
+        v.startsWith('https://'),
+      'Invalid avatar URL',
+    )
+    .optional(),
+});
+
 
 
 
@@ -127,6 +163,7 @@ export const searchSchema = z.object({
 
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
+export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
 export type UpdateVideoInput = z.infer<typeof updateVideoSchema>;
 export type InitiateUploadInput = z.infer<typeof initiateUploadSchema>;
 export type CompleteUploadInput = z.infer<typeof completeUploadSchema>;
