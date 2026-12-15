@@ -28,6 +28,8 @@ const allowedOrigins = env.CORS_ORIGIN.split(',')
   .map((o) => o.trim().replace(/\/+$/, ''))
   .filter(Boolean);
 
+const STREAMFLOW_VERCEL_ORIGIN = /^https:\/\/(stream-?flow|nishant-streamflow)(-[a-z0-9-]+)?\.vercel\.app$/i;
+
 app.use(
   helmet({
     crossOriginResourcePolicy: { policy: 'cross-origin' },
@@ -43,7 +45,11 @@ app.use(
         return;
       }
       const normalized = origin.replace(/\/+$/, '');
-      if (allowedOrigins.includes('*') || allowedOrigins.includes(normalized)) {
+      if (
+        allowedOrigins.includes('*') ||
+        allowedOrigins.includes(normalized) ||
+        STREAMFLOW_VERCEL_ORIGIN.test(normalized)
+      ) {
         callback(null, true);
         return;
       }
