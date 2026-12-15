@@ -3,6 +3,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import mongoose from 'mongoose';
 import { Video } from '../models/Video.js';
 import { User } from '../models/User.js';
 import { VideoStatus, type UpdateVideoInput } from '@streamvault/shared';
@@ -156,6 +157,14 @@ export async function deleteVideo(videoId: string, userId: string) {
     const __dirname = path.dirname(fileURLToPath(import.meta.url));
     const filePath = path.resolve(__dirname, '../../uploads', fileName);
     fs.unlink(filePath, () => {});
+
+    if (mongoose.connection.readyState === 1 && mongoose.connection.db) {
+      const bucket = new mongoose.mongo.GridFSBucket(mongoose.connection.db, {
+        bucketName: 'uploads',
+      });
+      const files = await bucket.find({ filename: fileName }).toArray();
+      await Promise.all(files.map((f) => bucket.delete(f._id)));
+    }
   }
 
   await Video.findByIdAndDelete(videoId);
