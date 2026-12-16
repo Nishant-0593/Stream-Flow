@@ -45,17 +45,22 @@ function timeAgo(dateString: string): string {
 
 export default function HomePage() {
   const [videos, setVideos] = useState<ApiVideo[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     let active = true;
     setLoading(true);
     api
-      .get('/videos')
+      .get('/videos?limit=12')
       .then(({ data }) => {
         if (!active) return;
         setVideos(data.data || []);
+        setNextCursor(data.nextCursor ?? null);
+        setHasMore(Boolean(data.hasMore));
         setError('');
       })
       .catch(() => {
@@ -69,6 +74,21 @@ export default function HomePage() {
       active = false;
     };
   }, []);
+
+  async function handleLoadMore() {
+    if (!nextCursor || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const { data } = await api.get(`/videos?limit=12&cursor=${encodeURIComponent(nextCursor)}`);
+      setVideos((prev) => [...prev, ...(data.data || [])]);
+      setNextCursor(data.nextCursor ?? null);
+      setHasMore(Boolean(data.hasMore));
+    } catch {
+      setError('Could not load more videos.');
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   if (loading) {
     return (
@@ -161,6 +181,19 @@ export default function HomePage() {
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {hasMore && (
+        <div className="flex justify-center pt-4">
+          <button
+            type="button"
+            disabled={loadingMore}
+            onClick={() => void handleLoadMore()}
+            className="btn-secondary px-6 h-10 rounded-full text-sm font-medium"
+          >
+            {loadingMore ? 'Loading...' : 'Load More Videos'}
+          </button>
         </div>
       )}
     </div>

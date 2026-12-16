@@ -1,0 +1,93 @@
+{
+  "info": {
+    "name": "StreamFlow REST API (24CSE0315)",
+    "_postman_id": "streamflow-api-collection",
+    "description": "Postman collection for StreamFlow MERN Video Streaming Platform (Auth, Videos, Uploads, Subscriptions, Comments, Likes).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "https://streamflow-api-lnvb.onrender.com" },
+    { "key": "token", "value": "" },
+    { "key": "videoId", "value": "6b092ea04c992f13a3f0adac" }
+  ],
+  "item": [
+    {
+      "name": "Health Check",
+      "request": { "method": "GET", "url": "{{baseUrl}}/health" }
+    },
+    {
+      "name": "Register User",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"demo_user\",\n  \"email\": \"demo@example.com\",\n  \"password\": \"password123\",\n  \"displayName\": \"Demo Channel\"\n}"
+        },
+        "url": "{{baseUrl}}/api/auth/register"
+      }
+    },
+    {
+      "name": "Login",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"demo@example.com\",\n  \"password\": \"password123\"\n}"
+        },
+        "url": "{{baseUrl}}/api/auth/login"
+      }
+    },
+    {
+      "name": "Edit Profile",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{token}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"displayName\": \"Updated Channel\",\n  \"channelDescription\": \"Full-stack MERN engineering demos\"\n}"
+        },
+        "url": "{{baseUrl}}/api/auth/profile"
+      }
+    },
+    {
+      "name": "List Videos (Cursor Paginated)",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/videos?limit=12" }
+    },
+    {
+      "name": "Get Channel Videos + Aggregated Stats",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/videos/channel/Nishant" }
+    },
+    {
+      "name": "Get Single Video",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/videos/{{videoId}}" }
+    },
+    {
+      "name": "Record Unique View",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "x-viewer-id", "value": "postman-tester-1" }],
+        "url": "{{baseUrl}}/api/videos/{{videoId}}/view"
+      }
+    },
+    {
+      "name": "Update Video Metadata",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{token}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Updated Video Title\",\n  \"description\": \"Updated description\"\n}"
+        },
+        "url": "{{baseUrl}}/api/videos/{{videoId}}"
+      }
+    }
+  ]
+}

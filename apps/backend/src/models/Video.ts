@@ -87,6 +87,7 @@ const videoSchema = new Schema<VideoDocument>(
   {
     timestamps: true,
     toJSON: {
+      virtuals: true,
       transform(_doc, ret) {
         delete (ret as any).__v;
         return ret;
@@ -94,6 +95,14 @@ const videoSchema = new Schema<VideoDocument>(
     },
   },
 );
+
+videoSchema.virtual('formattedDuration').get(function () {
+  const sec = this.durationSec ?? 0;
+  if (sec <= 0) return '00:00';
+  const mins = Math.floor(sec / 60);
+  const rem = Math.floor(sec % 60);
+  return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+});
 
 
 

@@ -171,6 +171,26 @@ export async function deleteVideo(videoId: string, userId: string) {
 }
 
 
+export async function getChannelStats(userId: string) {
+  const [agg] = await Video.aggregate([
+    { $match: { userId, status: VideoStatus.READY } },
+    {
+      $group: {
+        _id: '$userId',
+        totalVideos: { $sum: 1 },
+        totalViews: { $sum: { $ifNull: ['$viewCount', 0] } },
+        totalLikes: { $sum: { $ifNull: ['$likeCount', 0] } },
+      },
+    },
+  ]);
+
+  return {
+    totalVideos: agg?.totalVideos ?? 0,
+    totalViews: agg?.totalViews ?? 0,
+    totalLikes: agg?.totalLikes ?? 0,
+  };
+}
+
 export async function searchVideos(query: string, cursor?: string, limit = 20) {
   const baseFilter = {
     $text: { $search: query },

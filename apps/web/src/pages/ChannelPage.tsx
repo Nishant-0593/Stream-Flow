@@ -15,11 +15,18 @@ interface ChannelUser {
 interface ChannelVideo {
   _id: string;
   title: string;
+  description?: string;
   thumbnailUrl?: string;
   durationSec?: number;
   viewCount: number;
   publishedAt?: string;
   createdAt: string;
+}
+
+interface ChannelStats {
+  totalVideos: number;
+  totalViews: number;
+  totalLikes: number;
 }
 
 function formatViews(count: number): string {
@@ -57,6 +64,7 @@ export default function ChannelPage() {
 
   const [channel, setChannel] = useState<ChannelUser | null>(null);
   const [videos, setVideos] = useState<ChannelVideo[]>([]);
+  const [stats, setStats] = useState<ChannelStats | null>(null);
   const [isSubscribed, setIsSubscribed] = useState(false);
   const [subscriberCount, setSubscriberCount] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -69,6 +77,12 @@ export default function ChannelPage() {
   const [editDescription, setEditDescription] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileError, setProfileError] = useState('');
+
+  const [editingVideo, setEditingVideo] = useState<ChannelVideo | null>(null);
+  const [videoTitleInput, setVideoTitleInput] = useState('');
+  const [videoDescInput, setVideoDescInput] = useState('');
+  const [savingVideo, setSavingVideo] = useState(false);
+  const [videoEditError, setVideoEditError] = useState('');
 
   useEffect(() => {
     if (!decodedName) return;
@@ -83,6 +97,7 @@ export default function ChannelPage() {
         const ch: ChannelUser = data.channel;
         setChannel(ch);
         setVideos(data.data || []);
+        setStats(data.stats ?? null);
         setSubscriberCount(ch.subscriberCount ?? 0);
 
         try {
@@ -129,6 +144,45 @@ export default function ChannelPage() {
     setEditDescription(channel.channelDescription || '');
     setProfileError('');
     setEditOpen(true);
+  }
+
+  function openEditVideo(video: ChannelVideo) {
+    setEditingVideo(video);
+    setVideoTitleInput(video.title);
+    setVideoDescInput(video.description || '');
+    setVideoEditError('');
+  }
+
+  async function handleSaveVideo(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingVideo) return;
+    const cleanTitle = videoTitleInput.trim();
+    if (!cleanTitle) {
+      setVideoEditError('Video title is required.');
+      return;
+    }
+    setSavingVideo(true);
+    setVideoEditError('');
+    try {
+      const { data } = await api.patch(`/videos/${editingVideo._id}`, {
+        title: cleanTitle,
+        description: videoDescInput.trim(),
+      });
+      setVideos((prev) =>
+        prev.map((v) =>
+          v._id === editingVideo._id
+            ? { ...v, title: data.video.title, description: data.video.description }
+            : v,
+        ),
+      );
+      setEditingVideo(null);
+    } catch (err: any) {
+      setVideoEditError(
+        err?.response?.data?.error?.message || 'Failed to update video.',
+      );
+    } finally {
+      setSavingVideo(false);
+    }
   }
 
   async function handleSaveProfile(e: React.FormEvent) {
@@ -312,7 +366,8 @@ export default function ChannelPage() {
               {channel.displayName}
             </h1>
             <p className="text-xs text-white/50">
-              @{channel.username} • {formatViews(subscriberCount)} subscribers • {videos.length} videos
+              @{channel.username} • {formatViews(subscriberCount)} subscribers • {stats?.totalVideos ?? videos.length} videos
+              {stats ? ` • ${formatViews(stats.totalViews)} total views • ${formatViews(stats.totalLikes)} likes` : ''}
             </p>
             <p className="text-xs text-white/70 max-w-xl line-clamp-2">
               {channel.channelDescription || 'Creator on StreamFlow.'}
@@ -410,22 +465,40 @@ export default function ChannelPage() {
                   </div>
                 </Link>
                 {isOwnChannel && (
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteVideo(video._id)}
-                    className="p-1.5 rounded-lg text-white/50 hover:text-red-400 hover:bg-red-500/10 transition-colors shrink-0"
-                    title="Delete video"
-                    aria-label="Delete video"
-                  >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                      />
-                    </svg>
-                  </button>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openEditVideo(video)}
+                      className="p-1.5 rounded-lg text-white/50 hover:text-brand-400 hover:bg-white/10 transition-colors"
+                      title="Edit video"
+                      aria-label="Edit video"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
+                        />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteVideo(video._id)}
+                      className="p-1.5 rounded-lg text-white/50 hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                      title="Delete video"
+                      aria-label="Delete video"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                        />
+                      </svg>
+                    </button>
+                  </div>
                 )}
               </div>
             </div>
@@ -554,6 +627,86 @@ export default function ChannelPage() {
                   className="btn-primary h-9 px-5 rounded-full text-xs font-semibold"
                 >
                   {savingProfile ? 'Saving...' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {editingVideo && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+          onClick={() => !savingVideo && setEditingVideo(null)}
+        >
+          <div
+            className="card w-full max-w-md p-6 space-y-5 border border-white/15 shadow-2xl animate-fade-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-white">Edit Video</h2>
+              <button
+                type="button"
+                disabled={savingVideo}
+                onClick={() => setEditingVideo(null)}
+                className="p-1.5 rounded-lg text-white/50 hover:text-white hover:bg-white/10 transition-colors"
+                aria-label="Close"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            {videoEditError && (
+              <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-xs">
+                {videoEditError}
+              </div>
+            )}
+
+            <form onSubmit={handleSaveVideo} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-white/75 mb-1.5">
+                  Video Title
+                </label>
+                <input
+                  type="text"
+                  value={videoTitleInput}
+                  onChange={(e) => setVideoTitleInput(e.target.value)}
+                  maxLength={200}
+                  required
+                  className="input w-full text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-white/75 mb-1.5">
+                  Description
+                </label>
+                <textarea
+                  value={videoDescInput}
+                  onChange={(e) => setVideoDescInput(e.target.value)}
+                  maxLength={5000}
+                  rows={4}
+                  className="input w-full text-sm resize-none"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  disabled={savingVideo}
+                  onClick={() => setEditingVideo(null)}
+                  className="btn-secondary h-9 px-4 rounded-full text-xs font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingVideo}
+                  className="btn-primary h-9 px-5 rounded-full text-xs font-semibold"
+                >
+                  {savingVideo ? 'Saving...' : 'Save Video'}
                 </button>
               </div>
             </form>

@@ -75,6 +75,22 @@ app.use(
 app.use(express.json({ limit: '1mb' })); 
 app.use(cookieParser());
 
+app.use((req, res, next) => {
+  const start = Date.now();
+  res.on('finish', () => {
+    logger.info(
+      {
+        method: req.method,
+        path: req.originalUrl,
+        statusCode: res.statusCode,
+        durationMs: Date.now() - start,
+      },
+      'HTTP request',
+    );
+  });
+  next();
+});
+
 
 
 

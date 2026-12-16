@@ -59,8 +59,11 @@ export async function listChannelVideos(req: Request, res: Response) {
     res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Channel not found' } });
     return;
   }
-  const result = await videoService.listVideosByUser(user._id.toString(), cursor, limit);
-  res.json({ channel: user, ...result });
+  const [result, stats] = await Promise.all([
+    videoService.listVideosByUser(user._id.toString(), cursor, limit),
+    videoService.getChannelStats(user._id.toString()),
+  ]);
+  res.json({ channel: user, stats, ...result });
 }
 
 
