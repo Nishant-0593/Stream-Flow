@@ -7,7 +7,7 @@ COPY apps/backend/package.json apps/backend/
 COPY apps/web/package.json apps/web/
 COPY apps/worker/package.json apps/worker/
 
-RUN npm ci --include=dev
+RUN npm install --include=dev
 
 COPY tsconfig.base.json ./
 COPY packages/shared packages/shared
@@ -25,7 +25,7 @@ COPY apps/backend/package.json apps/backend/
 COPY apps/web/package.json apps/web/
 COPY apps/worker/package.json apps/worker/
 
-RUN npm ci --omit=dev
+RUN npm install --omit=dev
 
 COPY --from=builder /app/packages/shared/dist packages/shared/dist
 COPY --from=builder /app/apps/backend/dist apps/backend/dist
