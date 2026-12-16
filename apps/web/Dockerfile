@@ -7,7 +7,7 @@ COPY apps/backend/package.json apps/backend/
 COPY apps/web/package.json apps/web/
 COPY apps/worker/package.json apps/worker/
 
-RUN npm install --include=dev
+RUN rm -f package-lock.json && npm install --include=dev
 
 COPY tsconfig.base.json ./
 COPY packages/shared packages/shared
